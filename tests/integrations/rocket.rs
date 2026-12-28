@@ -512,3 +512,75 @@ fn json_field(json: &str, key: &str) -> String {
 
     value.trim_matches('"').to_string()
 }
+
+/// 预签名直发（s3 驱动）：302 只能带一个 `Location` —— 内核 `headers()` 已含它，
+/// 适配层不能再加一份。
+#[test]
+fn redirect_carries_a_single_location_header() {
+    let root = std::env::temp_dir().join(format!(
+        "aetherupload-rocket-redirect-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    let runtime = Arc::new(
+        Runtime::new(Config::default(), &root)
+            .unwrap()
+            .with_storage(Arc::new(RedirectStorage)),
+    );
+    let client = Client::tracked(mount(rocket::build(), runtime)).expect("rocket 应当能点火");
+
+    let response = client
+        .get("/aetherupload/display/file_202610_abc.pdf")
+        .dispatch();
+
+    assert_eq!(response.status(), Status::Found);
+
+    let locations: Vec<String> = response
+        .headers()
+        .iter()
+        .filter(|header| header.name.as_str().eq_ignore_ascii_case("Location"))
+        .map(|header| header.value().to_string())
+        .collect();
+    assert_eq!(locations.len(), 1, "Location 只能有一个：{locations:?}");
+    assert_eq!(
+        locations[0],
+        "https://storage.example.test/bucket/file?X-Amz-Signature=abc"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 假存储：任何资源都存在，且都能直发预签名 URL。
+struct RedirectStorage;
+
+impl aetherupload::storage::Storage for RedirectStorage {
+    fn publish(
+        &self,
+        _: &std::path::Path,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> aetherupload::error::Result<()> {
+        Ok(())
+    }
+
+    fn exists(&self, _: &str, _: &str, _: &str) -> aetherupload::error::Result<bool> {
+        Ok(true)
+    }
+
+    fn delete(&self, _: &str, _: &str, _: &str) -> aetherupload::error::Result<()> {
+        Ok(())
+    }
+
+    fn url(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &[(String, String)],
+    ) -> aetherupload::error::Result<Option<String>> {
+        Ok(Some(
+            "https://storage.example.test/bucket/file?X-Amz-Signature=abc".to_string(),
+        ))
+    }
+}

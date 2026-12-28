@@ -371,10 +371,9 @@ async fn serve<'r>(response: ResourceResponse) -> Outcome<'r> {
         // 失败一律问题响应：状态码与文案原样来自内核
         ResourceResponse::Problem(problem) => json_outcome(problem_response(&problem)),
 
-        ResourceResponse::Redirect { location } => {
+        ResourceResponse::Redirect { .. } => {
             let mut builder: rocket::response::Builder<'r> = Response::build();
             builder.status(Status::Found);
-            builder.raw_header("Location", location);
             apply_headers(&mut builder, headers);
 
             Outcome::Success(builder.finalize())

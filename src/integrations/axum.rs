@@ -196,12 +196,12 @@ pub async fn serve(response: ResourceResponse) -> Response {
         // 失败一律问题响应：状态码与文案原样来自内核（协议 §3）
         ResourceResponse::Problem(problem) => json_response(problem_response(&problem)),
 
-        ResourceResponse::Redirect { location } => {
-            http_response(StatusCode::FOUND, headers, Body::empty(), location)
+        ResourceResponse::Redirect { .. } => {
+            http_response(StatusCode::FOUND, headers, Body::empty())
         }
 
         ResourceResponse::AccelRedirect { .. } => {
-            http_response(StatusCode::OK, headers, Body::empty(), String::new())
+            http_response(StatusCode::OK, headers, Body::empty())
         }
 
         ResourceResponse::ServeFile {
@@ -249,17 +249,8 @@ fn json_response((status, content_type, body): (u16, &'static str, String)) -> R
         .into_response()
 }
 
-fn http_response(
-    status: StatusCode,
-    headers: Vec<(String, String)>,
-    body: Body,
-    location: String,
-) -> Response {
+fn http_response(status: StatusCode, headers: Vec<(String, String)>, body: Body) -> Response {
     let mut builder = Response::builder().status(status);
-
-    if !location.is_empty() {
-        builder = builder.header(header::LOCATION, location);
-    }
 
     for (name, value) in headers {
         builder = builder.header(name, value);

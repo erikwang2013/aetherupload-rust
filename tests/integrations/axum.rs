@@ -748,3 +748,78 @@ async fn upload_via_router(router: &Router, content: &[u8], hash: &str, name: &s
     let body = body_text(response).await;
     json_value(&body, "saved_path").unwrap().to_string()
 }
+
+/// 预签名直发（s3 驱动）：302 只能带一个 `Location` —— 内核 `headers()` 已含它，
+/// 适配层不能再加一份。
+#[tokio::test]
+async fn redirect_carries_a_single_location_header() {
+    let base =
+        std::env::temp_dir().join(format!("aetherupload-axum-redirect-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let runtime = Arc::new(
+        Runtime::new(Config::default(), &base)
+            .expect("运行时装配")
+            .with_storage(Arc::new(RedirectStorage)),
+    );
+    let router = aetherupload::integrations::axum::routes(runtime);
+
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/aetherupload/display/file_202610_abc.pdf")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::FOUND);
+
+    let locations: Vec<_> = response
+        .headers()
+        .get_all(header::LOCATION)
+        .iter()
+        .collect();
+    assert_eq!(locations.len(), 1, "Location 只能有一个：{locations:?}");
+    assert_eq!(
+        locations[0],
+        "https://storage.example.test/bucket/file?X-Amz-Signature=abc"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// 假存储：任何资源都存在，且都能直发预签名 URL。
+struct RedirectStorage;
+
+impl aetherupload::storage::Storage for RedirectStorage {
+    fn publish(
+        &self,
+        _: &std::path::Path,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> aetherupload::error::Result<()> {
+        Ok(())
+    }
+
+    fn exists(&self, _: &str, _: &str, _: &str) -> aetherupload::error::Result<bool> {
+        Ok(true)
+    }
+
+    fn delete(&self, _: &str, _: &str, _: &str) -> aetherupload::error::Result<()> {
+        Ok(())
+    }
+
+    fn url(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &[(String, String)],
+    ) -> aetherupload::error::Result<Option<String>> {
+        Ok(Some(
+            "https://storage.example.test/bucket/file?X-Amz-Signature=abc".to_string(),
+        ))
+    }
+}

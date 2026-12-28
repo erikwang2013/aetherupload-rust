@@ -363,17 +363,18 @@ async fn parse_multipart(form: warp::multipart::FormData) -> Result<FormData, Pa
 
             parsed.push_file(name, ChunkBody::Bytes(bytes));
         } else {
-            let mut text = String::new();
+            // 先攒字节再解码：多字节字符可能被拆在两个 chunk 之间
+            let mut text = Vec::new();
 
             while let Some(chunk) = part.data().await {
                 let Ok(mut chunk) = chunk else {
                     return Err(ParseFailure::new(parsed, false));
                 };
                 let len = chunk.remaining();
-                text.push_str(&String::from_utf8_lossy(&chunk.copy_to_bytes(len)));
+                text.extend_from_slice(&chunk.copy_to_bytes(len));
             }
 
-            parsed.push_text(name, text);
+            parsed.push_text(name, String::from_utf8_lossy(&text).into_owned());
         }
     }
 

@@ -249,6 +249,8 @@ cargo add aetherupload-rust --features axum  # enable the feature for whichever 
 
 Feature list: `axum` / `actix` / `rocket` / `poem` / `salvo` / `warp` / `bee-rust` / `ecat` (framework wiring) and `s3` (S3-compatible storage).
 
+**MSRV**: Rust 1.89 for the default feature set (zero-dependency kernel); Rust 1.94 with all features (framework adapters).
+
 **Two steps in common** (whichever host you use):
 
 1. **Create the storage directories**: `aetherupload groups` (or the library API `console::list_groups`) creates the root directory, `_header`, and every group directory. **Skip this and uploads will fail, guaranteed**.
@@ -443,6 +445,8 @@ let runtime = runtime.with_storage(Arc::new(storage));
 Before upload, extensions are filtered by an allowlist plus a denylist; after upload, the MIME is re-checked against the **actual content** (the magic-number detector) — the allowlist directly constrains the saved extension, the denylist blocks common executable extensions by default, and when the allowlist is empty a hard-deny list of executable extensions still applies. Path components submitted by the client (`group_subdir` / `resource_temp_basename` / `resource_ext`) all pass a safe-character-set check, and `saved_path` is validated segment by segment after decoding — directory traversal cannot get in. Extensions that can be rendered inline (svg / html / js / …) are forced to attachments on the way out, with `X-Content-Type-Options: nosniff`.
 
 Despite all this hardening, malicious file uploads are impossible to fully defend against; set the upload directory permissions correctly, and make sure the relevant programs have no execute permission on resource files.
+
+Dependency security: `cargo audit` reports no known vulnerabilities. Only when the `bee-rust` feature is enabled do 3 unmaintained-crate warnings appear, via the transitive chain `bee_router → bee_template → tera → chrono / chrono-tz / chrono-tz-build` (RUSTSEC-2026-0543 / -0555 / -0559; upstream has no fixed release). Without `bee-rust` there are no warnings.
 
 ## Behaviour notes
 

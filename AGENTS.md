@@ -6,29 +6,29 @@
 
 A Claude Flow powered project
 
-**Tech Stack**: TypeScript, Node.js
-**Architecture**: Domain-Driven Design with bounded contexts
+**Tech Stack**: Rust (edition 2024, Cargo)
+**Architecture**: Framework-agnostic kernel with integration adapters
 
 ## Quick Start
 
 ### Installation
 ```bash
-npm install
+cargo add aetherupload-rust
 ```
 
 ### Build
 ```bash
-npm run build
+cargo build --all-features
 ```
 
 ### Test
 ```bash
-npm test
+cargo test --all-features
 ```
 
 ### Development
 ```bash
-npm run dev
+cargo check --all-features
 ```
 
 ## Agent Coordination

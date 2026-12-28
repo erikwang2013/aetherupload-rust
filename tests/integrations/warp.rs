@@ -582,3 +582,69 @@ async fn problem_responses_carry_the_2_0_shape() {
     let _ = std::fs::remove_dir_all(&small_root);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// 多字节 UTF-8 文本字段被拆在两个分块之间也不能变乱码：
+/// 文本字段必须攒齐字节后再解码，不能逐块 `from_utf8_lossy`。
+#[tokio::test]
+async fn multipart_text_field_split_across_chunks_is_not_corrupted() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let root = temp_root("utf8-split");
+    let runtime = Arc::new(Runtime::new(Config::default(), &root).unwrap());
+    prepare(&runtime);
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(
+        warp::serve(aetherupload::integrations::warp::routes(runtime))
+            .incoming(listener)
+            .run(),
+    );
+
+    let content = b"utf8 split";
+    let md5 = aetherupload::md5::md5_hex(content);
+    let size = content.len().to_string();
+    let body = multipart_body(
+        &[
+            ("resource_name", "文档.txt"),
+            ("resource_size", &size),
+            ("group", "file"),
+            ("resource_hash", &md5),
+        ],
+        None,
+    );
+
+    // 在「文」字（E6 96 87）的第一个字节后切开，跨 chunk 拆散多字节字符
+    let needle = "文档.txt".as_bytes();
+    let pos = body
+        .windows(needle.len())
+        .position(|window| window == needle)
+        .unwrap();
+    let (first, second) = body.split_at(pos + 1);
+
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    // warp 的 multipart 过滤器要求带 Content-Length（chunked 会被 411 拒掉），
+    // 所以按 Content-Length 发两段 TCP 写，让 hyper 把它们拆成两个 body 帧
+    let head = format!(
+        "POST /aetherupload/preprocess HTTP/1.1\r\nHost: localhost\r\n\
+         Content-Type: multipart/form-data; boundary={BOUNDARY}\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    stream.write_all(first).await.unwrap();
+    stream.flush().await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    stream.write_all(second).await.unwrap();
+    stream.flush().await.unwrap();
+
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).await.unwrap();
+    let response = String::from_utf8_lossy(&raw).into_owned();
+
+    server.abort();
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+    assert!(response.contains("\"resource_ext\":\"txt\""), "{response}");
+}

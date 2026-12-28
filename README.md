@@ -249,6 +249,8 @@ cargo add aetherupload-rust --features axum  # 需要哪个宿主就开哪个 fe
 
 feature 一览：`axum` / `actix` / `rocket` / `poem` / `salvo` / `warp` / `bee-rust` / `ecat`（框架接线）、`s3`（S3 兼容存储）。
 
+**MSRV**：默认 feature（零依赖内核）为 Rust 1.89；全部 feature（框架适配层）为 Rust 1.94。
+
 **通用两步**（无论哪个宿主）：
 
 1. **建存储目录**：`aetherupload groups`（或库 API `console::list_groups`）创建根目录、`_header` 与各分组目录。**不建就一定失败**。
@@ -443,6 +445,8 @@ let runtime = runtime.with_storage(Arc::new(storage));
 上传前用白名单 + 黑名单过滤扩展名，上传后按**真实内容**（魔数探测器）复核 MIME —— 白名单直接限制保存扩展名，黑名单默认屏蔽常见的可执行文件扩展名；白名单为空时另有可执行扩展名的硬拒列表兜底。客户端提交的路径分量（`group_subdir` / `resource_temp_basename` / `resource_ext`）一律过安全字符集校验，`saved_path` 解码后逐段校验 —— 目录穿越进不来。可内联渲染的扩展名（svg / html / js / …）在下发时强制转附件并带 `X-Content-Type-Options: nosniff`。
 
 虽然做了诸多安全工作，但恶意文件上传是防不胜防的，建议正确设置上传目录权限，确保相关程序对资源文件没有执行权限。
+
+依赖安全：`cargo audit` 无已知漏洞；仅启用 `bee-rust` feature 时，其间接依赖链 `bee_router → bee_template → tera → chrono / chrono-tz / chrono-tz-build` 会报 3 条「停止维护」告警（RUSTSEC-2026-0543 / -0555 / -0559，上游无修复版）。不启用 `bee-rust` 时没有告警。
 
 ## 行为约束
 

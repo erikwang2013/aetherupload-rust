@@ -2,7 +2,7 @@
 
 [package]
 name = "aetherupload-rust"
-version = "4.0.1"
+version = "4.0.2"
 edition = "2024"
 rust-version = "1.89"
 description = "AetherUpload for Rust：前端切片、后端追加落盘 —— 上传 / 断线续传 / 秒传 / 去重 / 完整性校验共用同一套机制；内核与宿主框架解耦（原生 Guard + Axum、Actix Web、Rocket、Poem、Salvo、Warp、bee-rust、e-cat），默认 feature 零第三方依赖"
@@ -68,8 +68,11 @@ rocket = { version = "0.5.1", optional = true, default-features = false }  # Tem
 # poem 不能裁默认 feature：其自身的 addr.rs 在 unix 上需要 tokio/net，
 # 裁掉会让 poem 自己编译失败（单 feature 构建下必现）
 poem = { version = "3.1.12", optional = true, features = ["multipart"] }
-salvo = { version = "1.0.1", optional = true, default-features = false }  # FormData 与 fs::NamedFile 都在 salvo_core 里，无 feature 门控
+# 锁在 1.0.x：salvo 1.1.0 起 MSRV 升至 1.95，会让 msrv-all-features（1.94）失败
+salvo = { version = "~1.0.1", optional = true, default-features = false }  # FormData 与 fs::NamedFile 都在 salvo_core 里，无 feature 门控
 warp = { version = "0.4.3", optional = true, default-features = false, features = ["multipart"] }  # warp::fs 无 feature 门控，唯一要开的是 multipart
+# bee_router → bee_template → tera 间接依赖 chrono / chrono-tz / chrono-tz-build：
+# 上游已停止维护且无修复版（RUSTSEC-2026-0543 / -0555 / -0559），仅启用 bee-rust 时出现
 bee_router = { version = "1.2.3", optional = true, default-features = false }
 tokio = { version = "1.53", optional = true, default-features = false, features = ["fs", "io-util"] }
 tokio-util = { version = "0.7", optional = true, default-features = false, features = ["io"] }
@@ -85,7 +88,7 @@ tower = { version = "0.5.3", features = ["util"] }
 actix-web = { version = "4.15", default-features = false, features = ["macros"] }
 rocket = { version = "0.5.1", default-features = false }
 poem = { version = "3.1.12", features = ["test"] }
-salvo = { version = "1.0.1", default-features = false, features = ["test"] }
+salvo = { version = "~1.0.1", default-features = false, features = ["test"] }
 warp = { version = "0.4.3", features = ["test"] }
 bee_router = "1.2.3"
 bee_cache = "1.2.3"

@@ -41,11 +41,11 @@ pub fn list_groups(runtime: &Runtime, write: &mut dyn FnMut(&str)) -> i32 {
 
 fn run_list_groups(runtime: &Runtime, write: &mut dyn FnMut(&str)) -> Result<()> {
     let root_dir = runtime.upload_root();
+    let header_dir = root_dir.join(crate::header::HEADER_DIR);
 
     if !root_dir.is_dir() {
         // 只有这一步是递归建目录：根目录与 _header 一起造出来
-        std::fs::create_dir_all(root_dir.join(crate::header::HEADER_DIR))
-            .map_err(|_| Error::CreateSubfolderFail)?;
+        std::fs::create_dir_all(&header_dir).map_err(|_| Error::CreateSubfolderFail)?;
         say(
             write,
             format!(
@@ -53,6 +53,9 @@ fn run_list_groups(runtime: &Runtime, write: &mut dyn FnMut(&str)) -> Result<()>
                 root_dir.display()
             ),
         );
+    } else if !header_dir.is_dir() {
+        // 根目录已存在（手工建过 / 旧部署）也要补 _header，否则上传写头文件会失败
+        std::fs::create_dir_all(&header_dir).map_err(|_| Error::CreateSubfolderFail)?;
     }
 
     let existing: Vec<String> = std::fs::read_dir(root_dir)
@@ -347,6 +350,26 @@ mod tests {
             0
         );
         assert!(!second.iter().any(|line| line.contains("has been created")));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// 根目录已存在但缺 `_header`（旧部署 / 手工建目录）：`groups` 也要补齐 `_header`。
+    #[test]
+    fn groups_creates_missing_header_dir_when_root_exists() {
+        let root = temp_root("groups-missing-header");
+        let runtime = runtime_with_instant(&root);
+        std::fs::create_dir_all(runtime.upload_root()).unwrap();
+        assert!(!runtime.upload_root().join("_header").exists());
+
+        let mut output = Vec::new();
+        assert_eq!(
+            list_groups(&runtime, &mut |line| output.push(line.to_string())),
+            0,
+            "{output:?}"
+        );
+        assert!(runtime.upload_root().join("_header").is_dir());
+        assert!(runtime.upload_root().join("file").is_dir());
 
         let _ = std::fs::remove_dir_all(&root);
     }
