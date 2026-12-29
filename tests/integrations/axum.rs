@@ -350,17 +350,17 @@ async fn full_upload_flow_through_axum() {
 
     assert_eq!(response.status(), StatusCode::OK);
 
-    // `filename=` 那一份保留原始 UTF-8（属 obs-text，浏览器按字节原样解），
-    // 所以按字节比对；`filename*=UTF-8''…` 那份是纯 ASCII 的百分号编码
+    // `filename=` 是纯 ASCII 回退（非 ASCII 字符替换为 `_`）；
+    // `filename*=UTF-8''…` 才是原始文件名的百分号编码
     let disposition = response.headers().get(header::CONTENT_DISPOSITION).unwrap();
-    let disposition = String::from_utf8_lossy(disposition.as_bytes());
+    let disposition = disposition.to_str().unwrap();
 
     assert!(
-        disposition.contains("新名字.txt"),
-        "ASCII 回退应保留原名：{disposition}"
+        disposition.contains("filename=\"___.txt\""),
+        "ASCII 回退应把非 ASCII 字符替换为下划线：{disposition}"
     );
     assert!(
-        disposition.contains("%E6%96%B0%E5%90%8D%E5%AD%97.txt"),
+        disposition.contains("filename*=UTF-8''%E6%96%B0%E5%90%8D%E5%AD%97.txt"),
         "下载名应带 RFC 5987 编码：{disposition}"
     );
 

@@ -250,16 +250,20 @@ fn is_inline_blocked(name: &str) -> bool {
 /// `Content-Disposition`（含 RFC 5987 双写法）：ASCII 回退 + `filename*=UTF-8''…`。
 /// `name` 已消毒（无控制字符）。
 ///
-/// 注意：`filename="…"` 那一份**保留原始 UTF-8 字节**（HTTP/1.1 的 obs-text），严格说
-/// 不是纯 ASCII。现代浏览器优先读 `filename*`，行为与 1.x 逐字节一致；适配器若要用
-/// `to_str()` 读这个头，请改用 `as_bytes()`。
+/// `filename="…"` 必须是纯 ASCII：http 1.6 起 `HeaderValue::from_str` 拒收非 ASCII
+/// 字节，原始 UTF-8 会让响应构造失败（500）。非 ASCII 与不可见字符在回退名里逐个
+/// 替换为 `_`，完整文件名由 `filename*=UTF-8''…` 承载，现代浏览器优先读后者。
 pub fn attachment_disposition(name: &str) -> String {
     let mut escaped = String::with_capacity(name.len());
     for c in name.chars() {
-        if c == '"' || c == '\\' {
-            escaped.push('\\');
+        match c {
+            '"' | '\\' => {
+                escaped.push('\\');
+                escaped.push(c);
+            }
+            ' '..='~' => escaped.push(c),
+            _ => escaped.push('_'),
         }
-        escaped.push(c);
     }
 
     format!(
@@ -500,10 +504,12 @@ mod tests {
 
     #[test]
     fn disposition_uses_rfc5987_double_form() {
+        let header = attachment_disposition("报告.pdf");
         assert_eq!(
-            attachment_disposition("报告.pdf"),
-            "attachment; filename=\"报告.pdf\"; filename*=UTF-8''%E6%8A%A5%E5%91%8A.pdf"
+            header,
+            "attachment; filename=\"__.pdf\"; filename*=UTF-8''%E6%8A%A5%E5%91%8A.pdf"
         );
+        assert!(header.is_ascii(), "ASCII 回退必须是纯 ASCII：{header}");
         assert!(attachment_disposition("a\"b\\c").contains("a\\\"b\\\\c"));
     }
 }
